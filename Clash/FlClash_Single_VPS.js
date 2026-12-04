@@ -333,10 +333,9 @@ function main(config) {
 
 
   // Keep the subscription's policy groups and their settings intact.
-  const vps = "自建 VPS";
   const direct = "国内直连";
   const exceptions = ["Apple", "Microsoft"];
-  const addedNames = new Set([vps, direct, ...exceptions]);
+  const addedNames = new Set([direct, ...exceptions]);
   const nodes = Array.isArray(config.proxies) ? config.proxies : [];
   const originalGroups = Array.isArray(config["proxy-groups"]) ? config["proxy-groups"] : [];
   for (const entry of [...nodes, ...originalGroups]) {
@@ -349,15 +348,20 @@ function main(config) {
   if (automatic.length !== 1 || automatic[0].type !== "url-test") {
     throw new Error("Perfect Rules 单 VPS：订阅必须有且只有一个名为「自动选择」的 url-test 组；请检查订阅或使用通用版。");
   }
-  const choices = [automatic[0].name];
-  for (const name of ["负载均衡", "选择节点"]) {
-    if (originalGroups.some((group) => group && group.name === name)) choices.push(name);
+  const automaticGroup = automatic[0];
+  const selector = ["选择代理节点", "选择代理", "选择节点"]
+    .map((name) => originalGroups.find((group) => group && group.name === name))
+    .find((group) => group && group.type === "select" && Array.isArray(group.proxies) && group.proxies.includes(automaticGroup.name));
+  if (!selector) {
+    throw new Error("Perfect Rules 单 VPS：未找到包含「自动选择」的订阅选择组；请检查订阅或使用通用版。");
   }
+  const balance = originalGroups.find((group) => group && group.name === "负载均衡" && group.type === "load-balance");
+  const firstGroups = balance ? [selector, automaticGroup, balance] : [selector, automaticGroup];
   config["proxy-groups"] = [
-    {name: vps, type: "select", proxies: choices},
-    ...originalGroups,
-    {name: direct, type: "select", proxies: ["DIRECT"]},
-    ...exceptions.map((name) => ({name, type: "select", proxies: [vps, direct]}))
+    ...firstGroups,
+    ...originalGroups.filter((group) => !firstGroups.includes(group)),
+    ...exceptions.map((name) => ({name, type: "select", proxies: [selector.name, direct]})),
+    {name: direct, type: "select", proxies: ["DIRECT"]}
   ];
 
   config["rules"] = [
@@ -385,70 +389,70 @@ function main(config) {
     // Network Test
     // --------------------------------------------------------------
 
-    "RULE-SET,NetworkTest,自建 VPS",
+    "RULE-SET,NetworkTest," + selector.name,
 
 
     // --------------------------------------------------------------
     // AI
     // --------------------------------------------------------------
 
-    "RULE-SET,AI,自建 VPS",
+    "RULE-SET,AI," + selector.name,
 
 
     // --------------------------------------------------------------
     // YouTube
     // --------------------------------------------------------------
 
-    "RULE-SET,YouTube,自建 VPS",
+    "RULE-SET,YouTube," + selector.name,
 
 
     // --------------------------------------------------------------
     // Google
     // --------------------------------------------------------------
 
-    "RULE-SET,Google,自建 VPS",
+    "RULE-SET,Google," + selector.name,
 
 
     // --------------------------------------------------------------
     // GitHub
     // --------------------------------------------------------------
 
-    "RULE-SET,GitHub,自建 VPS",
+    "RULE-SET,GitHub," + selector.name,
 
 
     // --------------------------------------------------------------
     // Netflix
     // --------------------------------------------------------------
 
-    "RULE-SET,Netflix,自建 VPS",
+    "RULE-SET,Netflix," + selector.name,
 
 
     // --------------------------------------------------------------
     // Spotify
     // --------------------------------------------------------------
 
-    "RULE-SET,Spotify,自建 VPS",
+    "RULE-SET,Spotify," + selector.name,
 
 
     // --------------------------------------------------------------
     // Steam
     // --------------------------------------------------------------
 
-    "RULE-SET,Steam,自建 VPS",
+    "RULE-SET,Steam," + selector.name,
 
 
     // --------------------------------------------------------------
     // Telegram
     // --------------------------------------------------------------
 
-    "RULE-SET,Telegram,自建 VPS",
+    "RULE-SET,Telegram," + selector.name,
 
 
     // --------------------------------------------------------------
     // TikTok
     // --------------------------------------------------------------
 
-    "RULE-SET,TikTok,自建 VPS",
+    "RULE-SET,TikTok," + selector.name,
 
 
     // --------------------------------------------------------------
@@ -487,7 +491,7 @@ function main(config) {
     // Final
     // --------------------------------------------------------------
 
-    "MATCH,自建 VPS"
+    "MATCH," + selector.name
 
   ];
 
