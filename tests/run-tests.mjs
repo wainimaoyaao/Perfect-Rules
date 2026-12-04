@@ -772,7 +772,7 @@ const vpsNodes = [
 const vpsGroups = [
   {name: "负载均衡", type: "load-balance", strategy: "consistent-hashing", proxies: ["入口 A", "入口 B"]},
   {name: "自动选择", type: "url-test", proxies: ["入口 A", "入口 B"], url: "https://example.com/generate_204", interval: 120, tolerance: 30},
-  {name: "选择代理节点", type: "select", proxies: ["自动选择", "负载均衡", "DIRECT", "入口 A", "入口 B"]}
+  {name: "🌍选择代理节点", type: "select", proxies: ["自动选择", "负载均衡", "DIRECT", "入口 A", "入口 B"]}
 ];
 
 test("派生脚本与原版同步", () => {
@@ -790,15 +790,15 @@ test("保留 DNS、规则集、匹配顺序和直连，仅合并出站", () => {
   const expected = original.rules.map((rule) => {
     const parts = rule.split(",");
     const policy = parts[0] === "MATCH" ? 1 : 2;
-    if (!kept.has(parts[policy])) parts[policy] = "选择代理节点";
+    if (!kept.has(parts[policy])) parts[policy] = "🌍选择代理节点";
     return parts.join(",");
   });
   assert(JSON.stringify(single.rules) === JSON.stringify(expected), "规则内容、顺序或出站不符");
   const groups = single["proxy-groups"];
-  assert(groups.map(g => g.name).join(",") === "选择代理节点,自动选择,负载均衡,Apple,Microsoft,国内直连", "常用组在前，且不得新建自建 VPS 组");
+  assert(groups.map(g => g.name).join(",") === "🌍选择代理节点,自动选择,负载均衡,Apple,Microsoft,国内直连", "常用组在前，且不得新建自建 VPS 组");
   assert(JSON.stringify(groups.slice(0, 3)) === JSON.stringify(vpsGroups.slice().reverse()), "订阅组成员及测速/均衡参数不得改写");
   assert(groups[5].proxies.join(",") === "DIRECT", "国内直连不可绕代理");
-  assert(groups.slice(3, 5).every(g => g.proxies.join(",") === "选择代理节点,国内直连"), "业务例外仍可选直连");
+  assert(groups.slice(3, 5).every(g => g.proxies.join(",") === "🌍选择代理节点,国内直连"), "业务例外仍可选直连");
 });
 
 test("保留测速组的 provider 引用和 provider 参数", () => {

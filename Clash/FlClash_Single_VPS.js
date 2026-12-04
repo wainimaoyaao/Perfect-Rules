@@ -349,9 +349,13 @@ function main(config) {
     throw new Error("Perfect Rules 单 VPS：订阅必须有且只有一个名为「自动选择」的 url-test 组；请检查订阅或使用通用版。");
   }
   const automaticGroup = automatic[0];
+  // Match known labels with or without the subscription's globe prefix.
+  // Keep the original name when emitting rules and policy references.
+  const candidates = originalGroups.filter((group) => group && group.type === "select" && Array.isArray(group.proxies) && group.proxies.includes(automaticGroup.name));
   const selector = ["选择代理节点", "选择代理", "选择节点"]
-    .map((name) => originalGroups.find((group) => group && group.name === name))
-    .find((group) => group && group.type === "select" && Array.isArray(group.proxies) && group.proxies.includes(automaticGroup.name));
+    .map((name) => candidates.find((group) => group.name === name) ||
+      candidates.find((group) => typeof group.name === "string" && group.name.trim().replace(/^[🌍🌎🌏🌐]\uFE0F?\s*/u, "") === name))
+    .find(Boolean);
   if (!selector) {
     throw new Error("Perfect Rules 单 VPS：未找到包含「自动选择」的订阅选择组；请检查订阅或使用通用版。");
   }
