@@ -1,0 +1,33 @@
+name: Pinned release check
+
+# 打了 tag 之后必须验证「固定版本地址」真的可用：回滚依赖的正是这批地址。
+# 只验证 main 不能证明 tag 地址可用。
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-urls:
+    name: Fetch pinned (tag) config URLs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Print the pinned URL table for the release notes
+        run: node scripts/pinned-urls.mjs "${GITHUB_REF_NAME}"
+
+      - name: Check every pinned URL serves config text
+        run: node tests/check-urls.mjs --ref "${GITHUB_REF_NAME}"

@@ -1,0 +1,17 @@
+# ============================================================
+# Max（HBO Max）
+#
+# 目标：把 Max 客户端与网页的流量交给 Max 代理组（地区解锁）。
+#
+# 说明：
+# 1. Max 与 HBO Max 是两个先后启用的品牌域名族，两者都保留，
+#    旧安装的 App 仍可能访问 hbomax* 域名。
+# 2. 播放域名由 CDN 提供，跟随主域名解析，因此这里只列主域名。
+# 3. 本文件由本仓库维护，新增域名请提交 PR。
+# ============================================================
+
+DOMAIN-SUFFIX,max.com
+DOMAIN-SUFFIX,hbomax.com
+DOMAIN-SUFFIX,hbomaxcdn.com
+DOMAIN-SUFFIX,hbomax.eu
+DOMAIN-SUFFIX,hbomaxdash.s.llnwi.net

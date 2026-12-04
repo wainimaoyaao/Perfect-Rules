@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "description": "三份 Clash 配置共用同一批规则文件；本清单是「文件名 → 客户端内 provider 名」的唯一来源，由 tests/run-tests.mjs 校验一致性。分发脚本必须保持单文件可加载，因此清单只在构建/校验期使用，不在运行时引入。",
+  "clients": {
+    "clash-mi": {
+      "config": "Clash/Clash_mi.js",
+      "providerBase": "https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/rules/"
+    },
+    "flclash": {
+      "config": "Clash/FlClash.js",
+      "providerBase": "https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/rules/"
+    },
+    "mihomo-merge": {
+      "config": "Clash/Clash_merge.yaml",
+      "providerBase": "https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/rules/"
+    }
+  },
+  "ruleFiles": {
+    "Steam_Download.yaml": {
+      "reserved": true,
+      "reservedReason": "Steam 下载 CDN 规则，尚未接入任何配置；保留文件以免丢失，接入时在这里登记 provider 名"
+    },
+    "ads.yaml": {
+      "mihomo-merge": "ads"
+    },
+    "ai.yaml": {
+      "clash-mi": "AI",
+      "flclash": "AI",
+      "mihomo-merge": "ai"
+    },
+    "apple.yaml": {
+      "clash-mi": "Apple",
+      "flclash": "Apple",
+      "mihomo-merge": "apple"
+    },
+    "crypto.yaml": {
+      "mihomo-merge": "crypto"
+    },
+    "disney.yaml": {
+      "mihomo-merge": "disney"
+    },
+    "github.yaml": {
+      "clash-mi": "GitHub",
+      "flclash": "GitHub"
+    },
+    "google.yaml": {
+      "clash-mi": "Google",
+      "flclash": "Google",
+      "mihomo-merge": "google"
+    },
+    "microsoft.yaml": {
+      "clash-mi": "Microsoft",
+      "flclash": "Microsoft"
+    },
+    "netflix.yaml": {
+      "clash-mi": "Netflix",
+      "flclash": "Netflix"
+    },
+    "network-test.yaml": {
+      "clash-mi": "NetworkTest",
+      "flclash": "NetworkTest"
+    },
+    "software.yaml": {
+      "mihomo-merge": "software"
+    },
+    "spotify.yaml": {
+      "clash-mi": "Spotify",
+      "flclash": "Spotify"
+    },
+    "steam.yaml": {
+      "clash-mi": "Steam",
+      "flclash": "Steam"
+    },
+    "telegram.yaml": {
+      "clash-mi": "Telegram",
+      "flclash": "Telegram"
+    },
+    "tiktok.yaml": {
+      "clash-mi": "TikTok",
+      "flclash": "TikTok"
+    },
+    "youtube.yaml": {
+      "clash-mi": "YouTube",
+      "flclash": "YouTube",
+      "mihomo-merge": "youtube"
+    }
+  }
+}

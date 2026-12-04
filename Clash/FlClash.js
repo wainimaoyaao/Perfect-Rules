@@ -122,7 +122,7 @@ const main = (config) => {
         "https://doh.pub/dns-query"
       ],
 
-      "geolocation-!cn": [
+      "geosite:geolocation-!cn": [
         "https://cloudflare-dns.com/dns-query",
         "https://dns.google/dns-query"
       ]
@@ -291,6 +291,47 @@ const main = (config) => {
   });
 
 
+  // ----------------------------------------------------------------
+  // Provider subscriptions
+  //
+  // Nodes may arrive through `proxy-providers` instead of a top-level
+  // `proxies` list. Their names are unknown at script time, so groups
+  // are built with `include-all-proxies` instead of name lists.
+  // ----------------------------------------------------------------
+
+  const providerNames = [];
+
+  if (
+    config["proxy-providers"] &&
+    typeof config["proxy-providers"] === "object"
+  ) {
+
+    Object.keys(config["proxy-providers"]).forEach((name) => {
+      providerNames.push(name);
+    });
+
+  }
+
+
+  const hasProviders = providerNames.length > 0;
+
+
+  const providerMode = hasProviders;
+
+
+  // Fail loudly instead of returning a config whose only reachable
+  // policy is DIRECT.
+
+  if (proxyNames.length === 0 && !hasProviders) {
+
+    throw new Error(
+      "Perfect Rules: 订阅中没有任何节点（proxies 与 proxy-providers 均为空），" +
+      "已中止生成配置以避免静默直连。请检查订阅地址或机场配置。"
+    );
+
+  }
+
+
   // ================================================================
   // 8. Original airport proxy groups
   // ================================================================
@@ -305,7 +346,7 @@ const main = (config) => {
   // ================================================================
 
   const iconBaseURL =
-    "https://cdn.jsdelivr.net/gh/n0de-sudo/Perfect-Rules@main/Clash/icons/";
+    "https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/icons/";
 
 
   const groupIcons = {
@@ -793,6 +834,89 @@ const main = (config) => {
   });
 
 
+  // ----------------------------------------------------------------
+  // Keep child groups of preserved groups
+  //
+  // A preserved parent may point at a child group ("节点选择" →
+  // "机场专用"). Keeping the parent without the child leaves a
+  // dangling member, so pull every referenced group in recursively.
+  // ----------------------------------------------------------------
+
+  const preservedNames = {};
+
+  preservedGroups.forEach((group) => {
+    preservedNames[group.name] = true;
+  });
+
+
+  function preserveReferencedGroups() {
+
+    let added = false;
+
+
+    preservedGroups.slice().forEach((group) => {
+
+      if (!group || !Array.isArray(group.proxies)) {
+        return;
+      }
+
+
+      group.proxies.forEach((member) => {
+
+        if (!member || preservedNames[member]) {
+          return;
+        }
+
+
+        if (builtinTargets[member]) {
+          return;
+        }
+
+
+        if (proxyNames.indexOf(member) !== -1) {
+          return;
+        }
+
+
+        const child =
+          originalGroups.find((candidate) => {
+            return candidate && candidate.name === member;
+          });
+
+
+        if (!child || managedGroups[child.name]) {
+          return;
+        }
+
+
+        const copied =
+          JSON.parse(JSON.stringify(child));
+
+
+        delete copied["hidden"];
+
+
+        preservedGroups.push(copied);
+
+        preservedNames[child.name] = true;
+
+        added = true;
+
+      });
+
+    });
+
+
+    return added;
+
+  }
+
+
+  while (preserveReferencedGroups()) {
+    // Repeat until no new child group is pulled in.
+  }
+
+
   // ================================================================
   // 17. Convert airport Auto-Select groups to URL-Test
   // ================================================================
@@ -811,8 +935,36 @@ const main = (config) => {
 
     group.type = "url-test";
 
-    group.proxies =
-      proxyNames.slice();
+    if (hasProviders) {
+
+      // Provider subscriptions expose no node names here. The core must
+      // expand the group itself instead of reading an empty member list.
+      // include-all-proxies only covers top-level `proxies`; provider nodes
+      // come from `use` (or include-all-providers). Both are needed so a
+      // provider-only subscription does not end up on COMPATIBLE (direct).
+
+      delete group["proxies"];
+
+      if (proxyNames.length > 0) {
+
+        group["include-all-proxies"] = true;
+
+      }
+
+      if (providerNames.length > 0) {
+
+        group["use"] = providerNames.slice();
+
+      }
+
+      group["exclude-type"] = "Direct";
+
+    } else {
+
+      group.proxies =
+        proxyNames.slice();
+
+    }
 
     group.url =
       "https://www.gstatic.com/generate_204";
@@ -868,7 +1020,7 @@ const main = (config) => {
   // ================================================================
 
   const ruleBaseURL =
-    "https://cdn.jsdelivr.net/gh/n0de-sudo/Perfect-Rules@main/Clash/rules/";
+    "https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/rules/";
 
 
   // ================================================================
@@ -1171,6 +1323,16 @@ const main = (config) => {
 
   regionOrder.forEach((region) => {
 
+    if (providerMode) {
+
+      // Region groups are only generated for inline subscriptions;
+      // provider node names are not visible to the script.
+
+      return;
+
+    }
+
+
     const nodes =
       regionNodes[region];
 
@@ -1231,6 +1393,89 @@ const main = (config) => {
     });
 
 
+  // ----------------------------------------------------------------
+  // Selector targets
+  //
+  // Inline subscriptions: region groups + 国内直连.
+  //
+  // Provider subscriptions: node names are unknown, so route through
+  // the generated 自动选择 group and any preserved airport groups.
+  // ----------------------------------------------------------------
+
+  let selectorTargets = availableRegions;
+
+  let providerAutoGroup = null;
+
+  let providerAutoGroupName = null;
+
+
+  if (providerMode) {
+
+    providerAutoGroupName = "自动选择";
+
+
+    if (!preservedNames[providerAutoGroupName]) {
+
+      providerAutoGroup = {
+
+        "name": providerAutoGroupName,
+
+        "type": "url-test",
+
+        "exclude-type": "Direct",
+
+        "exclude-filter":
+          "(?i)官网|流量|剩余|到期|过期|套餐|订阅|重置|traffic|expire|expired|subscription|reset|official|website",
+
+        "url":
+          "https://www.gstatic.com/generate_204",
+
+        "interval": 300,
+
+        "timeout": 5000,
+
+        "tolerance": 50,
+
+        "lazy": true,
+
+        "max-failed-times": 3,
+
+        "expected-status": 204
+
+      };
+
+
+      // Provider nodes are not in `proxies`, so include-all-proxies alone
+      // leaves this group empty and the core falls back to COMPATIBLE
+      // (a direct implementation). Bind the providers explicitly.
+
+      if (providerNames.length > 0) {
+
+        providerAutoGroup["use"] = providerNames.slice();
+
+      }
+
+      if (proxyNames.length > 0) {
+
+        providerAutoGroup["include-all-proxies"] = true;
+
+      }
+
+    }
+
+
+    selectorTargets =
+      [providerAutoGroupName].concat(
+
+        Object.keys(preservedNames).filter((name) => {
+          return name !== providerAutoGroupName;
+        })
+
+      );
+
+  }
+
+
   // ================================================================
   // 26. Domestic Direct
   // ================================================================
@@ -1271,7 +1516,7 @@ const main = (config) => {
     "type": "select",
 
     "proxies":
-      availableRegions.concat([
+      selectorTargets.concat([
         "国内直连"
       ])
 
@@ -1303,7 +1548,7 @@ const main = (config) => {
       "type": "select",
 
       "proxies":
-        availableRegions.concat([
+        selectorTargets.concat([
           "国内直连"
         ])
 
@@ -1371,6 +1616,12 @@ const main = (config) => {
   config["proxy-groups"] =
 
     finalPreservedGroups
+
+      .concat(
+        providerAutoGroup
+          ? [providerAutoGroup]
+          : []
+      )
 
       .concat(businessGroups)
 
@@ -1544,6 +1795,232 @@ const main = (config) => {
 
   // ================================================================
   // 31. Return generated config
+  // ================================================================
+
+  // ================================================================
+  // 32. Reference validation
+  //
+  // Fail loudly instead of shipping a config whose dangling policy
+  // reference silently degrades to DIRECT.
+  // ================================================================
+
+  function validateConfig(finalConfig) {
+
+    const problems = [];
+
+
+    const groups = Array.isArray(finalConfig["proxy-groups"])
+      ? finalConfig["proxy-groups"]
+      : [];
+
+
+    const groupNames = {};
+
+    groups.forEach((group) => {
+      if (group && group.name) {
+        groupNames[group.name] = true;
+      }
+    });
+
+
+    const seenGroupNames = {};
+
+    groups.forEach((group) => {
+
+      if (!group || !group.name) {
+        return;
+      }
+
+      if (seenGroupNames[group.name]) {
+        problems.push("代理组重名 “" + group.name + "”");
+      }
+
+      seenGroupNames[group.name] = true;
+
+    });
+
+
+    function isKnownTarget(name) {
+
+      if (!name) {
+        return false;
+      }
+
+      if (builtinTargets[name]) {
+        return true;
+      }
+
+      if (groupNames[name]) {
+        return true;
+      }
+
+      if (proxyNames.indexOf(name) !== -1) {
+        return true;
+      }
+
+      if (providerNames.indexOf(name) !== -1) {
+        return true;
+      }
+
+      return false;
+
+    }
+
+
+    const ruleProviderNames = {};
+
+    const ruleProviders = finalConfig["rule-providers"];
+
+    if (ruleProviders && typeof ruleProviders === "object") {
+
+      Object.keys(ruleProviders).forEach((name) => {
+        ruleProviderNames[name] = true;
+      });
+
+    }
+
+
+    groups.forEach((group) => {
+
+      if (!group || !group.name) {
+        problems.push("存在缺少 name 的代理组");
+        return;
+      }
+
+
+      // Two kinds of groups are checked differently:
+      //
+      // - Groups this script builds must resolve exactly; a dangling
+      //   member is a bug here and fails the generation.
+      //
+      // - Groups inherited from the subscription are kept as the
+      //   airport wrote them. Provider nodes have no script-time names,
+      //   so unresolvable members there are simply dropped, and an
+      //   airport group left empty is dropped as well.
+
+      const isPreserved = !!preservedNames[group.name];
+
+
+      if (!Array.isArray(group.proxies)) {
+        return;
+      }
+
+
+      const unresolved = [];
+
+      group.proxies.forEach((member) => {
+
+        if (member && !isKnownTarget(member)) {
+          unresolved.push(member);
+        }
+
+      });
+
+
+      if (unresolved.length > 0) {
+
+        if (isPreserved) {
+
+          group.proxies = group.proxies.filter((member) => {
+            return member && isKnownTarget(member);
+          });
+
+        } else {
+
+          unresolved.forEach((member) => {
+            problems.push(
+              "代理组 “" + group.name + "” 引用了不存在的策略 “" + member + "”"
+            );
+          });
+
+        }
+
+      }
+
+
+      // include-all-proxies 只收顶层 proxies；纯 provider 订阅下它等于空，
+      // 所以只有 proxies/provider 真的存在时才算「有来源」。
+      var groupHasSource =
+        group["include-all"] === true ||
+        (group["include-all-proxies"] === true && proxyNames.length > 0) ||
+        (group["include-all-providers"] === true && providerNames.length > 0) ||
+        (Array.isArray(group["use"]) && group.use.length > 0);
+
+
+      if (group.proxies.length === 0 && !groupHasSource) {
+
+        if (!isPreserved) {
+          problems.push("代理组 “" + group.name + "” 没有任何成员");
+        }
+
+      }
+
+    });
+
+
+    (Array.isArray(finalConfig["rules"]) ? finalConfig["rules"] : []).forEach(
+      (rule) => {
+
+        if (typeof rule !== "string") {
+          problems.push("存在非字符串规则");
+          return;
+        }
+
+
+        const parts = rule.split(",");
+
+        const type = parts[0];
+
+        let target = null;
+
+
+        if (type === "RULE-SET") {
+
+          if (!ruleProviderNames[parts[1]]) {
+            problems.push(
+              "规则引用了不存在的 rule-provider “" + parts[1] + "”"
+            );
+          }
+
+          target = parts[2];
+
+        } else if (type === "MATCH") {
+
+          target = parts[1];
+
+        } else {
+
+          target = parts[2];
+
+        }
+
+
+        if (target && !isKnownTarget(target)) {
+          problems.push(
+            "规则 “" + rule + "” 指向了不存在的策略 “" + target + "”"
+          );
+        }
+
+      }
+    );
+
+
+    if (problems.length > 0) {
+
+      throw new Error(
+        "Perfect Rules: 配置引用检查失败 - " + problems.join("；")
+      );
+
+    }
+
+  }
+
+
+  validateConfig(config);
+
+
+  // ================================================================
+  // 33. Return generated config
   // ================================================================
 
   return config;

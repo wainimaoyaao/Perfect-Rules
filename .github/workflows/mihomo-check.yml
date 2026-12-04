@@ -1,0 +1,41 @@
+name: mihomo routing check
+
+# 用真实 Mihomo 内核加载生成的配置，确认「只有 proxy-providers、没有顶层
+# proxies」的订阅确实把流量交给 provider 节点。
+#
+# 为什么不放在 ci.yml：这一步要下载内核（约 20MB）并联网拉 geodata，
+# 比离线测试慢得多，且内核下载失败与配置对错无关；所以单独一个工作流，
+# 在 main 与手动触发时跑。
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  provider-routing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 下载 mihomo
+        run: |
+          set -euo pipefail
+          tag=$(curl -sSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
+          asset="mihomo-linux-amd64-compatible-${tag}.gz"
+          url="https://github.com/MetaCubeX/mihomo/releases/download/${tag}/${asset}"
+          echo "下载 ${url}"
+          curl -sSL --retry 3 -o mihomo.gz "$url"
+          gunzip -f mihomo.gz
+          chmod +x mihomo
+          ./mihomo -v
+
+      - name: provider-only 路由检查
+        env:
+          MIHOMO_BIN: ${{ github.workspace }}/mihomo
+        run: node tests/mihomo-check.mjs
