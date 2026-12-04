@@ -759,6 +759,66 @@ scripts.forEach((scriptPath) => {
 
 
 // ----------------------------------------------------------------
+// FlClash single VPS
+// ----------------------------------------------------------------
+
+group("FlClash 单 VPS");
+const singleVps = loadScript("Clash/FlClash_Single_VPS.js");
+const regularFlClash = loadScript("Clash/FlClash.js");
+const vpsNodes = [
+  {name: "入口 A", type: "ss", server: "192.0.2.10", port: 443},
+  {name: "入口 B", type: "ss", server: "192.0.2.10", port: 8443}
+];
+const vpsGroups = [
+  {name: "负载均衡", type: "load-balance", strategy: "consistent-hashing", proxies: ["入口 A", "入口 B"]},
+  {name: "自动选择", type: "url-test", proxies: ["入口 A", "入口 B"], url: "https://example.com/generate_204", interval: 120, tolerance: 30},
+  {name: "选择节点", type: "select", proxies: ["自动选择", "负载均衡", "入口 A", "入口 B"]}
+];
+
+test("派生脚本与原版同步", () => {
+  execFileSync(process.execPath, ["scripts/build-flclash-single-vps.mjs", "--check"], {cwd: root});
+});
+
+test("保留 DNS、规则集、匹配顺序和直连，仅合并出站", () => {
+  const input = () => ({proxies: structuredClone(vpsNodes), "proxy-groups": structuredClone(vpsGroups)});
+  const original = regularFlClash(input());
+  const single = singleVps(input());
+  for (const key of ["dns", "tun", "sniffer", "rule-providers", "proxies"]) {
+    assert(JSON.stringify(original[key]) === JSON.stringify(single[key]), key + " 发生变化");
+  }
+  const kept = new Set(["DIRECT", "国内直连", "Apple", "Microsoft"]);
+  const expected = original.rules.map((rule) => {
+    const parts = rule.split(",");
+    const policy = parts[0] === "MATCH" ? 1 : 2;
+    if (!kept.has(parts[policy])) parts[policy] = "自建 VPS";
+    return parts.join(",");
+  });
+  assert(JSON.stringify(single.rules) === JSON.stringify(expected), "规则内容、顺序或出站不符");
+  const groups = single["proxy-groups"];
+  assert(groups.map(g => g.name).join(",") === "自建 VPS,负载均衡,自动选择,选择节点,国内直连,Apple,Microsoft", "只保留订阅原有分组和必要的分流组");
+  assert(groups[0].type === "select" && groups[0].proxies.join(",") === "自动选择,负载均衡,选择节点", "默认走订阅测速组，其他策略仍可选");
+  assert(JSON.stringify(groups.slice(1, 4)) === JSON.stringify(vpsGroups), "订阅分组成员及测速/均衡参数不得改写");
+  assert(groups[4].proxies.join(",") === "DIRECT", "国内直连不可绕代理");
+  assert(groups.slice(5).every(g => g.proxies.join(",") === "自建 VPS,国内直连"), "业务例外仍可选直连");
+});
+
+test("保留测速组的 provider 引用和 provider 参数", () => {
+  const auto = {...vpsGroups[1], proxies: [], use: ["VPS 订阅"]};
+  const providers = {"VPS 订阅": {type: "file", path: "./fixture.yaml", "health-check": {enable: true, url: auto.url, interval: 120}}};
+  const result = singleVps({"proxy-groups": [structuredClone(auto)], "proxy-providers": structuredClone(providers)});
+  assert(JSON.stringify(result["proxy-groups"][1]) === JSON.stringify(auto), "测速组不得改写 provider 引用");
+  assert(JSON.stringify(result["proxy-providers"]) === JSON.stringify(providers), "不得改写 provider 参数");
+});
+
+test("缺失测速组、同名非测速组或策略重名时明确报错", () => {
+  for (const groups of [[], [{...vpsGroups[1], type: "fallback"}], [...vpsGroups, vpsGroups[1]], [...vpsGroups, {name: "自建 VPS"}]]) {
+    let rejected = false;
+    try { singleVps({proxies: vpsNodes, "proxy-groups": groups}); } catch (error) { rejected = /单 VPS/.test(error.message); }
+    assert(rejected, "不兼容的订阅分组没有被拒绝");
+  }
+});
+
+// ----------------------------------------------------------------
 // Shadowrocket configs
 // ----------------------------------------------------------------
 
