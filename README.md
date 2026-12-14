@@ -96,6 +96,14 @@ https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/FlClash.
 
 同一台自建 VPS 配了多个协议或端口时，可以单独导入 [`FlClash_Single_VPS.js`](Clash/FlClash_Single_VPS.js) 作为覆写脚本。不要与原版同时应用；需要回退时切回原版覆写即可。
 
+**精简版 Raw 地址（FlClash 脚本 → 外部获取 → 通过URL导入）：**
+
+```text
+https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/FlClash_Single_VPS.js
+```
+
+导入后在配置的「覆写」里选中这个脚本；它和上面的完整版 [`FlClash.js`](https://raw.githubusercontent.com/wainimaoyaao/Perfect-Rules/main/Clash/FlClash.js) 二选一，不要同时应用。
+
 - 大部分海外流量直接交给订阅原有的「选择代理节点」（也支持「选择代理」「选择节点」），不再额外创建「自建 VPS」。要按延迟选节点，请在该组里选「自动选择」（`url-test`）；测速参数保持订阅原样。
 - 配置中的组顺序为「选择代理节点」→「自动选择」→「负载均衡」（如有）→ 其他订阅组 → Apple → Microsoft → 国内直连。卡片换列由 FlClash 决定。不更改订阅组成员；若选择器本来就有 `DIRECT`，手动选中会让交给它的海外流量直连。
 - DNS、规则匹配顺序与国内／局域网直连保持不变。Apple 和 Microsoft 仍可单独选用订阅选择器或国内直连。缺少兼容选择器时，请检查订阅或使用通用版。
