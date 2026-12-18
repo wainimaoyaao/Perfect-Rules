@@ -1310,6 +1310,20 @@ scripts.forEach((scriptPath) => {
 
   });
 
+  test(shortName + ": fake-ip-range 不落在 TUN 排除的私有网段内", () => {
+
+    const output = run(inlineFixture());
+
+    const range = ((output.dns || {})["fake-ip-range"]) || "";
+
+    assert(
+      range === "198.18.0.1/16",
+      "fake-ip-range 应为 198.18.0.1/16（当前 " + range +
+      "）；172.16.0.0/12 被 FlClash 绕过私有路由地址时排除出 TUN，fake-IP 落在其中会导致连接超时"
+    );
+
+  });
+
 });
 
 test("Clash_merge.yaml: DNS 仅监听本机", () => {
